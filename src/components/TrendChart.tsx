@@ -20,7 +20,7 @@ const ROLES = [
  * has no value part-way through, and wins and losses belong to game days rather than plate appearances.
  */
 type ChartColumn = Column & { key: keyof Line }
-const NOT_CHARTED: ReadonlySet<Column['key']> = new Set<Column['key']>(['GO/AO', 'aOPS+', 'W', 'L'])
+const NOT_CHARTED: ReadonlySet<Column['key']> = new Set<Column['key']>(['GO/AO', 'aOPS+', 'W', 'WT', 'L'])
 const isChartable = (column: Column): column is ChartColumn => !NOT_CHARTED.has(column.key)
 const CHARTABLE = { batter: COLUMNS.batter.filter(isChartable), pitcher: COLUMNS.pitcher.filter(isChartable) }
 const GROUPS = [

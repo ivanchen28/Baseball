@@ -15,14 +15,24 @@ interface Props {
   players: string[]
 }
 
+/** NaN, shown as a dash, when there are no whole days to count. */
+const countDays = (decisions: Decision[] | null, matches: (decision: Decision) => boolean) =>
+  decisions?.filter(matches).length ?? NaN
+
 export function StatsTable({ role, log, decisions, players }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'name', descending: false })
   const columns = COLUMNS[role]
   const title = role === 'batter' ? 'Batting' : 'Pitching'
 
   const everyone = useMemo((): Row => {
-    const count = (key: 'winner' | 'loser') => decisions?.filter((decision) => decision[key]).length ?? NaN
-    return { ...line(log), 'aOPS+': 100, W: count('winner'), L: count('loser') }
+    return {
+      ...line(log),
+      'aOPS+': 100,
+      W: countDays(decisions, ({ winner }) => winner !== null),
+      // Days, not players, so that W and WT add up to the number of game days.
+      WT: countDays(decisions, ({ tiedWinners }) => tiedWinners.length > 0),
+      L: countDays(decisions, ({ loser }) => loser !== null),
+    }
   }, [log, decisions])
   const rows = useMemo(
     () =>
@@ -30,8 +40,13 @@ export function StatsTable({ role, log, decisions, players }: Props) {
         const own = log.filter((pa) => pa[role] === name)
         if (own.length === 0) return []
         const stats = line(own)
-        const count = (key: 'winner' | 'loser') => decisions?.filter((decision) => decision[key] === name).length ?? NaN
-        const row: Row = { ...stats, 'aOPS+': adjustedOpsPlus(stats, everyone), W: count('winner'), L: count('loser') }
+        const row: Row = {
+          ...stats,
+          'aOPS+': adjustedOpsPlus(stats, everyone),
+          W: countDays(decisions, ({ winner }) => winner === name),
+          WT: countDays(decisions, ({ tiedWinners }) => tiedWinners.includes(name)),
+          L: countDays(decisions, ({ loser }) => loser === name),
+        }
         return [{ name, qualified: isQualified(stats, everyone), stats: row }]
       }),
     [log, decisions, players, role, everyone],

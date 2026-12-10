@@ -1,7 +1,7 @@
 import { fixed, integer, percent, rate } from './format'
 import type { Line, Role } from './stats'
 
-export type Row = Line & { 'aOPS+': number; W: number; L: number }
+export type Row = Line & { 'aOPS+': number; W: number; WT: number; L: number }
 
 export interface Column {
   key: keyof Row
@@ -20,6 +20,7 @@ const columnsFor = (role: Role): Column[] => [
   ...(role === 'pitcher'
     ? [
         total('W', 'Wins: days giving up the fewest runs, over the innings everyone pitched'),
+        total('WT', 'Tied wins: days level with someone else on the fewest runs. The total counts each day once'),
         total('L', 'Losses: days giving up the most runs, over the innings everyone pitched'),
         total('IP', 'Innings pitched, with thirds as decimals', fixed(2)),
         average('ERA', 'Runs allowed per nine innings', fixed(2)),

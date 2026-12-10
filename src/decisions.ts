@@ -1,9 +1,11 @@
 import { groupByDay, pitchingTurns, type Play } from './situations'
 
-/** Who won and lost a game day on the mound. Null when it was a tie. */
+/** Who won and lost a game day on the mound. The winner and loser are null when it was a tie. */
 export interface Decision {
   date: string
   winner: string | null
+  /** Everyone level on the fewest runs. Empty when there was an outright winner. */
+  tiedWinners: string[]
   loser: string | null
 }
 
@@ -27,14 +29,16 @@ function decide(date: string, plays: readonly Play[]): Decision {
   }
 
   const eligible = [...innings].filter(([, runs]) => runs.length >= MIN_INNINGS)
-  if (eligible.length < 2) return { date, winner: null, loser: null }
+  if (eligible.length < 2) return { date, winner: null, tiedWinners: [], loser: null }
 
   const shared = Math.min(...eligible.map(([, runs]) => runs.length))
   const totals = eligible.map(([name, runs]) => ({ name, runs: runs.slice(0, shared).reduce((sum, n) => sum + n, 0) }))
   const having = (runs: number) => totals.filter((total) => total.runs === runs).map(({ name }) => name)
+  const fewest = having(Math.min(...totals.map(({ runs }) => runs)))
   return {
     date,
-    winner: only(having(Math.min(...totals.map(({ runs }) => runs)))),
+    winner: only(fewest),
+    tiedWinners: fewest.length > 1 ? fewest : [],
     loser: only(having(Math.max(...totals.map(({ runs }) => runs)))),
   }
 }
