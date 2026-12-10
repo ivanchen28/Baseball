@@ -172,7 +172,7 @@ export function adjustedOpsPlus(player: Line, everyone: Line): number {
 }
 
 /** How many plate appearances a rolling value can cover. */
-export const ROLLING_WINDOWS = [50, 100] as const;
+export const ROLLING_WINDOWS = [50, 100, 250] as const;
 export type RollingWindow = (typeof ROLLING_WINDOWS)[number];
 export const DEFAULT_ROLLING_WINDOW: RollingWindow = 100;
 

@@ -3,7 +3,7 @@ import { ROLLING_WINDOWS, type RollingWindow } from '../stats'
 import { Segmented } from './Segmented'
 import { usePopover } from './usePopover'
 
-const WINDOW_OPTIONS = ROLLING_WINDOWS.map((size) => ({ value: String(size), label: `${size} PA` }))
+const WINDOW_OPTIONS = ROLLING_WINDOWS.map((size) => ({ value: String(size), label: String(size) }))
 
 interface Props {
   rollingWindow: RollingWindow
@@ -38,9 +38,9 @@ export function ChartMenu({ rollingWindow, onRollingWindowChange, alignDays, onA
       {open && (
         <div className="menu" id={id} role="group" aria-label="Chart settings">
           <div className="menu-row">
-            Rolling window
+            Rolling PA
             <Segmented
-              label="Rolling window"
+              label="Rolling window in plate appearances"
               options={WINDOW_OPTIONS}
               value={String(rollingWindow)}
               onChange={(value) => onRollingWindowChange(ROLLING_WINDOWS.find((size) => String(size) === value)!)}
