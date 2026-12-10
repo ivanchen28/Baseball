@@ -1,7 +1,6 @@
 import csv from '../inputs.csv?raw'
 import { decisionsFor, type Decision } from './decisions'
 import { parseGameLog, renumber, type PlateAppearance } from './gameLog'
-import type { Role } from './stats'
 
 export interface Season {
   year: string
@@ -36,14 +35,6 @@ export const players = [...defaultPlayers, ...everyone.filter((name) => !regular
 /** A player keeps the same colour whatever is filtered. Slots are defined in styles.css. */
 const COLOR_SLOTS = 8
 export const playerColor = (name: string) => `var(--series-${(players.indexOf(name) % COLOR_SLOTS) + 1})`
-
-/**
- * Plate appearances needed to lead a column: 10 for every game day so far. This always looks at the full season,
- * so a player's status doesn't change with the date filter.
- */
-export const qualifyingPa = (season: Season) => season.days.length * 10
-export const isQualified = (season: Season, role: Role, name: string) =>
-  season.log.filter((pa) => pa[role] === name).length >= qualifyingPa(season)
 
 export interface DateRange {
   from: string

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseCsv, parseDate, parseGameLog, type PlateAppearance } from './gameLog'
-import { adjustedOpsPlus, DEFAULT_ROLLING_WINDOW, line, ROLLING_WINDOWS, trend, type Line } from './stats'
+import { adjustedOpsPlus, DEFAULT_ROLLING_WINDOW, isQualified, line, ROLLING_WINDOWS, trend, type Line } from './stats'
 
 const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
 const inputs = read('inputs.csv')
@@ -102,6 +102,14 @@ describe('matches totals.csv', () => {
       const expected = Number(cells['aOPS+'])
       expect(Math.abs(adjustedOpsPlus(actual, line(log)) - expected), 'aOPS+').toBeLessThanOrEqual(0.51)
     }
+  })
+})
+
+describe('qualifying', () => {
+  it('takes 15% of everyone’s plate appearances', () => {
+    const everyone = line(log.slice(0, 100))
+    expect(isQualified(line(log.slice(0, 15)), everyone)).toBe(true)
+    expect(isQualified(line(log.slice(0, 14)), everyone)).toBe(false)
   })
 })
 

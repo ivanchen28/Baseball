@@ -177,6 +177,10 @@ export function adjustedOpsPlus(player: Line, everyone: Line): number {
   return 100 * (player.OBP / everyone.OBP + player.SLG / everyone.SLG - 1);
 }
 
+/** The share of everyone's plate appearances a player needs to count as qualified, batting and pitching separately. */
+export const QUALIFYING_SHARE = 0.15;
+export const isQualified = (player: Counts, everyone: Counts) => player.PA >= everyone.PA * QUALIFYING_SHARE;
+
 /** How many plate appearances a rolling value can cover. */
 export const ROLLING_WINDOWS = [50, 100, 250] as const;
 export type RollingWindow = (typeof ROLLING_WINDOWS)[number];

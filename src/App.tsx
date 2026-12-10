@@ -63,8 +63,8 @@ export function App() {
 
         <main>
           <TrendChart log={log} seasonLog={splitLog} players={shown} />
-          <StatsTable role="batter" season={season} log={log} decisions={decisions} players={shown} />
-          <StatsTable role="pitcher" season={season} log={log} decisions={decisions} players={shown} />
+          <StatsTable role="batter" log={log} decisions={decisions} players={shown} />
+          <StatsTable role="pitcher" log={log} decisions={decisions} players={shown} />
         </main>
       </div>
     </>

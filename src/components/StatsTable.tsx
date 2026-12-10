@@ -2,21 +2,20 @@ import { useMemo, useState } from 'react'
 import { COLUMNS, LOWER_IS_BETTER, type Row } from '../columns'
 import type { Decision } from '../decisions'
 import type { PlateAppearance } from '../gameLog'
-import { isQualified, playerColor, qualifyingPa, type Season } from '../season'
-import { adjustedOpsPlus, line, type Role } from '../stats'
+import { playerColor } from '../season'
+import { adjustedOpsPlus, isQualified, line, QUALIFYING_SHARE, type Role } from '../stats'
 
 type SortKey = 'name' | keyof Row
 
 interface Props {
   role: Role
-  season: Season
   log: PlateAppearance[]
   /** Who won and lost each day shown. Null when the split only covers part of each day. */
   decisions: Decision[] | null
   players: string[]
 }
 
-export function StatsTable({ role, season, log, decisions, players }: Props) {
+export function StatsTable({ role, log, decisions, players }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'name', descending: false })
   const columns = COLUMNS[role]
   const title = role === 'batter' ? 'Batting' : 'Pitching'
@@ -33,9 +32,9 @@ export function StatsTable({ role, season, log, decisions, players }: Props) {
         const stats = line(own)
         const count = (key: 'winner' | 'loser') => decisions?.filter((decision) => decision[key] === name).length ?? NaN
         const row: Row = { ...stats, 'aOPS+': adjustedOpsPlus(stats, everyone), W: count('winner'), L: count('loser') }
-        return [{ name, qualified: isQualified(season, role, name), stats: row }]
+        return [{ name, qualified: isQualified(stats, everyone), stats: row }]
       }),
-    [season, log, decisions, players, role, everyone],
+    [log, decisions, players, role, everyone],
   )
 
   const sorted = useMemo(() => {
@@ -103,7 +102,7 @@ export function StatsTable({ role, season, log, decisions, players }: Props) {
                 <tr
                   key={name}
                   className={qualified ? undefined : 'unqualified'}
-                  title={qualified ? undefined : `Not qualified: under ${qualifyingPa(season)} PA this season`}
+                  title={qualified ? undefined : `Not qualified: under ${QUALIFYING_SHARE * 100}% of all PA with these filters`}
                 >
                   <th scope="row">
                     <i className="line-key" style={{ background: playerColor(name) }} />
