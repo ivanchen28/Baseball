@@ -47,74 +47,79 @@ const WOBA = { walk: 0.69, hitByPitch: 0.73, single: 0.97, double: 1.27, triple:
 
 export type Role = "batter" | "pitcher";
 
-export function count(pas: readonly PlateAppearance[]): Counts {
-  const c: Counts = {
-    PA: 0,
-    AB: 0,
-    R: 0,
-    H: 0,
-    "2B": 0,
-    "3B": 0,
-    HR: 0,
-    BB: 0,
-    K: 0,
-    HBP: 0,
-    SF: 0,
-    GIDP: 0,
-    AO: 0,
-    GO: 0,
-    outs: 0,
-  };
-  for (const pa of pas) {
-    c.PA++;
-    c.R += pa.runs;
-    switch (pa.outcome) {
-      case "single":
-        c.H++;
-        break;
-      case "double":
-        c.H++;
-        c["2B"]++;
-        break;
-      case "triple":
-        c.H++;
-        c["3B"]++;
-        break;
-      case "homeRun":
-        c.H++;
-        c.HR++;
-        break;
-      case "walk":
-        c.BB++;
-        break;
-      case "hitByPitch":
-        c.HBP++;
-        break;
-      case "strikeout":
-        c.K++;
-        c.outs++;
-        break;
-      case "sacFly":
-        c.SF++;
-        c.AO++;
-        c.outs++;
-        break;
-      case "airOut":
-        c.AO++;
-        c.outs++;
-        break;
-      case "groundout":
-        c.GO++;
-        c.outs++;
-        break;
-      case "doublePlay":
-        c.GIDP++;
-        c.GO++;
-        c.outs += 2;
-        break;
-    }
+const noCounts = (): Counts => ({
+  PA: 0,
+  AB: 0,
+  R: 0,
+  H: 0,
+  "2B": 0,
+  "3B": 0,
+  HR: 0,
+  BB: 0,
+  K: 0,
+  HBP: 0,
+  SF: 0,
+  GIDP: 0,
+  AO: 0,
+  GO: 0,
+  outs: 0,
+});
+
+/** Adds one plate appearance to a running count. */
+function tally(c: Counts, pa: PlateAppearance) {
+  c.PA++;
+  c.R += pa.runs;
+  switch (pa.outcome) {
+    case "single":
+      c.H++;
+      break;
+    case "double":
+      c.H++;
+      c["2B"]++;
+      break;
+    case "triple":
+      c.H++;
+      c["3B"]++;
+      break;
+    case "homeRun":
+      c.H++;
+      c.HR++;
+      break;
+    case "walk":
+      c.BB++;
+      break;
+    case "hitByPitch":
+      c.HBP++;
+      break;
+    case "strikeout":
+      c.K++;
+      c.outs++;
+      break;
+    case "sacFly":
+      c.SF++;
+      c.AO++;
+      c.outs++;
+      break;
+    case "airOut":
+      c.AO++;
+      c.outs++;
+      break;
+    case "groundout":
+      c.GO++;
+      c.outs++;
+      break;
+    case "doublePlay":
+      c.GIDP++;
+      c.GO++;
+      c.outs += 2;
+      break;
   }
   c.AB = c.PA - c.BB - c.HBP - c.SF;
+}
+
+export function count(pas: readonly PlateAppearance[]): Counts {
+  const c = noCounts();
+  for (const pa of pas) tally(c, pa);
   return c;
 }
 
@@ -122,8 +127,9 @@ export function count(pas: readonly PlateAppearance[]): Counts {
  * Rates come out as NaN or Infinity when there is nothing to divide by; the UI shows those as a dash.
  * The formulas and baselines are the ones from our spreadsheet.
  */
-export function line(pas: readonly PlateAppearance[]): Line {
-  const c = count(pas);
+export const line = (pas: readonly PlateAppearance[]): Line => rates(count(pas));
+
+function rates(c: Counts): Line {
   const { PA, AB, R, H, HR, BB, K, HBP, SF, AO, GO, outs } = c;
   const doubles = c["2B"];
   const triples = c["3B"];
@@ -176,7 +182,7 @@ export const ROLLING_WINDOWS = [50, 100, 250] as const;
 export type RollingWindow = (typeof ROLLING_WINDOWS)[number];
 export const DEFAULT_ROLLING_WINDOW: RollingWindow = 100;
 
-export type TrendMode = "cumulative" | "rolling";
+export type TrendMode = "cumulative" | "everyPa" | "rolling";
 
 export interface TrendPoint {
   date: string;
@@ -188,6 +194,7 @@ export interface TrendPoint {
 
 /**
  * Cumulative: one point per game day the player took part in, using everything up to and including that day.
+ * Every PA: the same running value, with one point per plate appearance.
  * Rolling: one point per plate appearance, using it and the ones just before it whatever day they came on.
  */
 export function trend(
@@ -200,15 +207,18 @@ export function trend(
 ): TrendPoint[] {
   const own = pas.filter((pa) => pa[role] === player);
   const points: TrendPoint[] = [];
-  own.forEach(({ date, number: numbers }, i) => {
+  const soFar = noCounts();
+  own.forEach((pa, i) => {
+    const { date, number: numbers } = pa;
     const number = numbers[role];
     const end = i + 1;
-    if (mode === "cumulative") {
-      if (own[end]?.date === date) return; // not the last plate appearance of the day
-      points.push({ date, number, value: line(own.slice(0, end))[stat] });
-    } else {
+    if (mode === "rolling") {
       const full = end >= rollingWindow;
       points.push({ date, number, value: full ? line(own.slice(end - rollingWindow, end))[stat] : null });
+    } else {
+      tally(soFar, pa);
+      if (mode === "cumulative" && own[end]?.date === date) return; // not the last plate appearance of the day
+      points.push({ date, number, value: rates(soFar)[stat] });
     }
   });
   // Some averages don't exist yet, like the AVG of a batter who has only walked.

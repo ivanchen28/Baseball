@@ -10,11 +10,11 @@ interface Props {
   onRollingWindowChange: (size: RollingWindow) => void
   alignDays: boolean
   onAlignDaysChange: (alignDays: boolean) => void
-  /** Only rolling values run along plate appearances, so only they can be lined up. */
-  rolling: boolean
+  /** Whether the chart runs along plate appearances, the only time there is anything to line up. */
+  byPa: boolean
 }
 
-export function ChartMenu({ rollingWindow, onRollingWindowChange, alignDays, onAlignDaysChange, rolling }: Props) {
+export function ChartMenu({ rollingWindow, onRollingWindowChange, alignDays, onAlignDaysChange, byPa }: Props) {
   const { open, setOpen, root, button } = usePopover()
   const id = useId()
 
@@ -50,15 +50,15 @@ export function ChartMenu({ rollingWindow, onRollingWindowChange, alignDays, onA
             <input
               type="checkbox"
               checked={alignDays}
-              disabled={!rolling}
+              disabled={!byPa}
               onChange={(event) => onAlignDaysChange(event.target.checked)}
             />
             <span>
-              Account for dates in rolling stats
+              Account for dates
               <small>
-                {rolling
+                {byPa
                   ? 'Lines players up by game day, giving each day the same width on every line'
-                  : 'Turn on rolling values to use this'}
+                  : 'Choose To PA or Rolling to use this'}
               </small>
             </span>
           </label>

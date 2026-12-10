@@ -1,6 +1,6 @@
 import { scaleLinear } from 'd3-scale'
 import { curveMonotoneX, line as linePath } from 'd3-shape'
-import { useCallback, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { COLUMNS, type Column } from '../columns'
 import { formatDate, toTime } from '../format'
 import { gameDayBands } from '../gameDayBands'
@@ -40,8 +40,13 @@ const LABEL_SPACING = 20
 /** Roughly how many horizontal gridlines to aim for. They always land on round numbers. */
 const GRIDLINES = 8
 const NARROW = 640
-/** Plate appearances either side that soften the drawn rolling line. Tooltips and labels keep the exact values. */
+/** Plate appearances either side that soften a line drawn through every one. Tooltips and labels keep the exact values. */
 const SMOOTHING = 10
+/**
+ * Averages jump around wildly over a player's first few plate appearances (one home run is a 5.000 OPS). The y axis
+ * ignores this many of them, or half if there aren't enough, and lets the line run off the edge instead.
+ */
+const SETTLING_IN = 25
 /** Room a date label needs, and the narrowest game day worth drawing a divider for. */
 const DATE_LABEL_WIDTH = 56
 const MIN_DIVIDED_BAND = 14
@@ -70,7 +75,7 @@ export function TrendChart({ log, seasonLog, players }: Props) {
   // Pitching-only stats like ERA have no batting version to show.
   const column = columns.find(({ key }) => key === stat) ?? columns.find(({ key }) => key === DEFAULT_STAT)!
   const counting = column.kind === 'count'
-  const mode = counting ? 'cumulative' : chosenMode
+  const mode = counting && chosenMode === 'rolling' ? 'cumulative' : chosenMode
   const axis: Axis = mode === 'cumulative' ? 'calendar' : alignDays ? 'gameDay' : 'number'
 
   return (
@@ -94,7 +99,8 @@ export function TrendChart({ log, seasonLog, players }: Props) {
         <Segmented
           label="Values"
           options={[
-            { value: 'cumulative', label: 'To date' },
+            { value: 'cumulative', label: 'To date', title: 'Season so far after each game day' },
+            { value: 'everyPa', label: 'To PA', title: 'Season so far after each plate appearance' },
             {
               value: 'rolling',
               label: `Rolling ${rollingWindow} PA`,
@@ -110,7 +116,7 @@ export function TrendChart({ log, seasonLog, players }: Props) {
           onRollingWindowChange={setRollingWindow}
           alignDays={alignDays}
           onAlignDaysChange={setAlignDays}
-          rolling={mode === 'rolling'}
+          byPa={mode !== 'cumulative'}
         />
       </div>
       <Plot
@@ -119,6 +125,7 @@ export function TrendChart({ log, seasonLog, players }: Props) {
         players={players}
         role={role}
         column={column}
+        mode={mode}
         axis={axis}
         rollingWindow={rollingWindow}
       />
@@ -129,12 +136,13 @@ export function TrendChart({ log, seasonLog, players }: Props) {
 interface PlotProps extends Props {
   role: Role
   column: ChartColumn
+  mode: TrendMode
   axis: Axis
   rollingWindow: RollingWindow
 }
 
-function Plot({ log, seasonLog, players, role, column, axis, rollingWindow }: PlotProps) {
-  const mode: TrendMode = axis === 'calendar' ? 'cumulative' : 'rolling'
+function Plot({ log, seasonLog, players, role, column, mode, axis, rollingWindow }: PlotProps) {
+  const clipId = useId()
   const { key: stat, format } = column
   const words = WORDS[role]
   const [width, setWidth] = useState(0)
@@ -157,7 +165,7 @@ function Plot({ log, seasonLog, players, role, column, axis, rollingWindow }: Pl
     const series = players.map((name, player) => {
       const heights = smooth(
         trends[player]!.flatMap(({ value }) => (value === null ? [] : [value])),
-        mode === 'rolling' ? SMOOTHING : 0,
+        mode === 'cumulative' ? 0 : SMOOTHING,
       ).values()
       const points = trends[player]!.map((point, i) => ({
         ...point,
@@ -230,7 +238,10 @@ function Plot({ log, seasonLog, players, role, column, axis, rollingWindow }: Pl
   const showDividers = (plotRight - margin.left) / (dividers.length + 1) >= MIN_DIVIDED_BAND
   const averages = seasonAverages.filter(({ name }) => drawn.some((player) => player.name === name))
   const values = [
-    ...drawn.flatMap(({ points }) => points.map((point) => point.value)),
+    ...drawn.flatMap(({ points }) => {
+      const settling = mode === 'everyPa' && column.kind === 'average'
+      return points.slice(settling ? Math.min(SETTLING_IN, Math.floor(points.length / 2)) : 0).map((point) => point.value)
+    }),
     ...averages.map(({ value }) => value),
   ]
   const low = Math.min(...values)
@@ -243,6 +254,8 @@ function Plot({ log, seasonLog, players, role, column, axis, rollingWindow }: Pl
     .range([plotBottom, margin.top])
   // Averages end just past the data. Rounding out to a gridline can leave half the chart empty.
   if (column.kind === 'count') y.nice(GRIDLINES)
+
+  const inView = (height: number) => y(height) >= margin.top && y(height) <= plotBottom
 
   const xTicks = {
     calendar: () => calendarTicks(days, x),
@@ -308,7 +321,7 @@ function Plot({ log, seasonLog, players, role, column, axis, rollingWindow }: Pl
             height={HEIGHT}
             role="group"
             tabIndex={0}
-            aria-label={`${words.title}, ${column.title}, by ${mode === 'rolling' ? 'plate appearance' : 'game day'} for ${drawn.map(({ name }) => name).join(', ')}. Use the arrow keys to read each point, with Shift to skip ahead.`}
+            aria-label={`${words.title}, ${column.title}, by ${mode === 'cumulative' ? 'game day' : 'plate appearance'} for ${drawn.map(({ name }) => name).join(', ')}. Use the arrow keys to read each point, with Shift to skip ahead.`}
             onPointerMove={onPointerMove}
             onPointerDown={onPointerMove}
             onKeyDown={onKeyDown}
@@ -344,16 +357,21 @@ function Plot({ log, seasonLog, players, role, column, axis, rollingWindow }: Pl
 
             {active !== null && <line className="crosshair" x1={x(active)} x2={x(active)} y1={margin.top} y2={plotBottom} />}
 
-            {drawn.map(({ name, color, points }) => (
-              <path key={name} className="series" d={path(points) ?? ''} stroke={color} />
-            ))}
+            <clipPath id={clipId}>
+              <rect x={margin.left} y={margin.top - 2} width={plotRight - margin.left} height={plotBottom - margin.top + 4} />
+            </clipPath>
+            <g clipPath={`url(#${clipId})`}>
+              {drawn.map(({ name, color, points }) => (
+                <path key={name} className="series" d={path(points) ?? ''} stroke={color} />
+              ))}
+            </g>
             {drawn.map(({ name, color, points, byPosition }) => {
               const end = points.at(-1)!
               const current = active === null ? undefined : byPosition.get(active)
               return (
                 <g key={name} className="dots" fill={color}>
                   <circle cx={x(end.at)} cy={y(end.value)} r={4} />
-                  {current && hasValue(current) && <circle cx={x(current.at)} cy={y(current.height)} r={5} />}
+                  {current && hasValue(current) && inView(current.height) && <circle cx={x(current.at)} cy={y(current.height)} r={5} />}
                 </g>
               )
             })}

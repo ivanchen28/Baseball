@@ -119,6 +119,14 @@ describe('trend', () => {
     expect(trend(log, 'pitcher', 'Ivan', 'ERA', 'rolling').at(-1)?.value).toBe(line(faced.slice(-DEFAULT_ROLLING_WINDOW)).ERA)
   })
 
+  it('passes through every to-date value when plotted by plate appearance', () => {
+    const points = trend(log, 'batter', 'Ivan', 'OPS', 'everyPa')
+    expect(points.length).toBe(log.filter((pa) => pa.batter === 'Ivan').length)
+    const byNumber = new Map(points.map((point) => [point.number, point]))
+    const daily = trend(log, 'batter', 'Ivan', 'OPS', 'cumulative')
+    expect(daily.map(({ number }) => byNumber.get(number))).toEqual(daily)
+  })
+
   it('uses only the latest plate appearances when rolling', () => {
     const recent = log.filter((pa) => pa.batter === 'Ivan').slice(-DEFAULT_ROLLING_WINDOW)
     expect(last('rolling', 'Ivan')).toBe(line(recent).OPS)
